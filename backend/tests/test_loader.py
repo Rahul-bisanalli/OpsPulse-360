@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import tempfile
+import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from opspulse.loader import IDENTITY_FIELDS, load_generated_files
 
@@ -31,23 +31,26 @@ def _write_minimal_csvs(directory: Path) -> None:
         (directory / f"{name}.csv").write_text(f"{header}\n{rows[name]}\n", encoding="utf-8")
 
 
-def test_load_generated_files_missing_csv(tmp_path: Path) -> None:
-    with patch("opspulse.loader.psycopg.connect"):
-        with pytest.raises(FileNotFoundError, match="orders.csv"):
-            load_generated_files(tmp_path, "postgresql://user:pass@localhost/db")
+class LoaderTests(unittest.TestCase):
+    def test_load_generated_files_missing_csv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("opspulse.loader.psycopg.connect"):
+                with self.assertRaisesRegex(FileNotFoundError, "orders.csv"):
+                    load_generated_files(Path(tmp), "postgresql://user:pass@localhost/db")
 
+    def test_load_generated_files_inserts_all_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            _write_minimal_csvs(tmp_path)
+            mock_conn = MagicMock()
+            mock_conn.__enter__.return_value = mock_conn
+            mock_conn.execute.return_value.rowcount = 1
 
-def test_load_generated_files_inserts_all_sources(tmp_path: Path) -> None:
-    _write_minimal_csvs(tmp_path)
-    mock_conn = MagicMock()
-    mock_conn.__enter__.return_value = mock_conn
-    mock_conn.execute.return_value.rowcount = 1
+            with patch("opspulse.loader.psycopg.connect", return_value=mock_conn):
+                inserted = load_generated_files(tmp_path, "postgresql://user:pass@localhost/db")
 
-    with patch("opspulse.loader.psycopg.connect", return_value=mock_conn):
-        inserted = load_generated_files(tmp_path, "postgresql://user:pass@localhost/db")
-
-    assert inserted == len(IDENTITY_FIELDS)
-    recorded_ids = {call.args[1][0]: call.args[1][1] for call in mock_conn.execute.call_args_list}
-    assert recorded_ids["orders"] == "ORD-1"
-    assert recorded_ids["inventory"] == "WH-1:PROD-1"
-    assert recorded_ids["marketing"] == "CMP-1:2026-12-01"
+            self.assertEqual(inserted, len(IDENTITY_FIELDS))
+            recorded_ids = {call.args[1][0]: call.args[1][1] for call in mock_conn.execute.call_args_list}
+            self.assertEqual(recorded_ids["orders"], "ORD-1")
+            self.assertEqual(recorded_ids["inventory"], "WH-1:PROD-1")
+            self.assertEqual(recorded_ids["marketing"], "CMP-1:2026-12-01")
