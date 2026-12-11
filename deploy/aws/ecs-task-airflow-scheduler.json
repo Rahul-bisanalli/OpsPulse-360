@@ -1,0 +1,58 @@
+{
+  "family": "opspulse-airflow-scheduler",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "1024",
+  "memory": "2048",
+  "executionRoleArn": "<ECS_EXECUTION_ROLE_ARN>",
+  "taskRoleArn": "<OPSPULSE_AIRFLOW_TASK_ROLE_ARN>",
+  "containerDefinitions": [
+    {
+      "name": "airflow-scheduler",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/opspulse-airflow:<IMAGE_TAG>",
+      "essential": true,
+      "command": ["scheduler"],
+      "environment": [
+        { "name": "AIRFLOW__CORE__EXECUTOR", "value": "LocalExecutor" },
+        { "name": "AIRFLOW__CORE__LOAD_EXAMPLES", "value": "False" },
+        { "name": "DBT_HOST", "value": "<RDS_ENDPOINT>" },
+        { "name": "DBT_PORT", "value": "5432" },
+        { "name": "DBT_DBNAME", "value": "<DATABASE_NAME>" },
+        { "name": "DBT_USER", "value": "<DATABASE_USER>" },
+        { "name": "AWS_DEFAULT_REGION", "value": "<AWS_REGION>" },
+        { "name": "S3_BRONZE_BUCKET", "value": "<BRONZE_BUCKET_NAME>" },
+        { "name": "S3_BRONZE_PREFIX", "value": "opspulse/bronze" }
+      ],
+      "secrets": [
+        {
+          "name": "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN",
+          "valueFrom": "<AIRFLOW_METADATA_DATABASE_URL_SECRET_ARN>"
+        },
+        {
+          "name": "AIRFLOW__WEBSERVER__SECRET_KEY",
+          "valueFrom": "<AIRFLOW_SECRET_KEY_ARN>"
+        },
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "<DATABASE_URL_SECRET_ARN>"
+        },
+        {
+          "name": "DBT_PASSWORD",
+          "valueFrom": "<DATABASE_PASSWORD_SECRET_ARN>"
+        },
+        {
+          "name": "SLACK_WEBHOOK_URL",
+          "valueFrom": "<SLACK_WEBHOOK_SECRET_ARN>"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/opspulse",
+          "awslogs-region": "<AWS_REGION>",
+          "awslogs-stream-prefix": "airflow-scheduler"
+        }
+      }
+    }
+  ]
+}

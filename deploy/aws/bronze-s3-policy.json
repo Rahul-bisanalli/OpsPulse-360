@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WriteOpsPulseBronzePrefix",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject"],
+      "Resource": "arn:aws:s3:::<BRONZE_BUCKET_NAME>/opspulse/bronze/*"
+    }
+  ]
+}

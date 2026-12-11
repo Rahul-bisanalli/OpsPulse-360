@@ -1,0 +1,44 @@
+{
+  "family": "opspulse-stream-processor",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "<ECS_EXECUTION_ROLE_ARN>",
+  "taskRoleArn": "<OPSPULSE_STREAM_TASK_ROLE_ARN>",
+  "containerDefinitions": [
+    {
+      "name": "stream-processor",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/opspulse-api:<IMAGE_TAG>",
+      "essential": true,
+      "command": ["python", "-m", "opspulse.streaming", "consume"],
+      "environment": [
+        { "name": "REDPANDA_BROKERS", "value": "<KAFKA_BOOTSTRAP_SERVERS>" },
+        { "name": "KAFKA_SECURITY_PROTOCOL", "value": "SASL_SSL" },
+        { "name": "KAFKA_SASL_MECHANISM", "value": "SCRAM-SHA-512" }
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "<DATABASE_URL_SECRET_ARN>"
+        },
+        {
+          "name": "KAFKA_SASL_USERNAME",
+          "valueFrom": "<KAFKA_USERNAME_SECRET_ARN>"
+        },
+        {
+          "name": "KAFKA_SASL_PASSWORD",
+          "valueFrom": "<KAFKA_PASSWORD_SECRET_ARN>"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/opspulse",
+          "awslogs-region": "<AWS_REGION>",
+          "awslogs-stream-prefix": "stream"
+        }
+      }
+    }
+  ]
+}

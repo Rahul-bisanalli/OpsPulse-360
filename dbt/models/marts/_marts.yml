@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: One row per customer.
+    columns:
+      - name: customer_id
+        tests: [not_null, unique]
+  - name: dim_product
+    description: One row per product.
+    columns:
+      - name: product_id
+        tests: [not_null, unique]
+  - name: dim_warehouse
+    description: One row per warehouse observed in orders or inventory.
+    columns:
+      - name: warehouse_id
+        tests: [not_null, unique]
+  - name: dim_date
+    description: One row per calendar day represented by order history.
+    columns:
+      - name: date_key
+        tests: [not_null, unique]
+  - name: fact_orders
+    description: One row per order; revenue and margin are in the order currency.
+    columns:
+      - name: order_id
+        tests: [not_null, unique]
+      - name: date_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_id
+      - name: product_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+      - name: warehouse_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_warehouse')
+                field: warehouse_id
+  - name: fact_inventory
+    description: One row per warehouse and product inventory snapshot.
+    columns:
+      - name: inventory_key
+        tests: [not_null, unique]
+      - name: product_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+      - name: warehouse_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_warehouse')
+                field: warehouse_id
+  - name: fact_delivery
+    description: One row per delivered or in-transit order delivery.
+    columns:
+      - name: order_id
+        tests: [not_null, unique]
+  - name: mart_marketing_performance
+    description: One row per campaign and day with efficiency ratios.
+    columns:
+      - name: marketing_key
+        tests: [not_null, unique]
+      - name: campaign_id
+        tests: [not_null]

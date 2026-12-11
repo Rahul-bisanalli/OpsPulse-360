@@ -1,0 +1,57 @@
+version: 2
+
+sources:
+  - name: opspulse
+    schema: bronze
+    tables:
+      - name: source_records
+        description: Append-only source records from the seven retail domains.
+
+models:
+  - name: stg_orders
+    description: Typed and normalized order records from Bronze.
+    columns:
+      - name: order_id
+        tests: [not_null, unique]
+      - name: customer_id
+        tests: [not_null]
+      - name: product_id
+        tests: [not_null]
+      - name: amount
+        tests: [not_null]
+      - name: status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'shipped', 'pending', 'cancelled', 'payment_failed']
+  - name: stg_customers
+    columns:
+      - name: customer_id
+        tests: [not_null, unique]
+      - name: segment
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Consumer', 'Business', 'Premium']
+  - name: stg_products
+    columns:
+      - name: product_id
+        tests: [not_null, unique]
+  - name: stg_inventory
+    columns:
+      - name: inventory_key
+        tests: [not_null, unique]
+      - name: available_qty
+        tests: [not_null]
+  - name: stg_delivery
+    columns:
+      - name: order_id
+        tests: [not_null, unique]
+  - name: stg_support
+    columns:
+      - name: ticket_id
+        tests: [not_null, unique]
+  - name: stg_marketing
+    columns:
+      - name: marketing_key
+        tests: [not_null, unique]
