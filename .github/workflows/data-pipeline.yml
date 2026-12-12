@@ -1,0 +1,116 @@
+name: Data pipeline integration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "airflow/**"
+      - "backend/**"
+      - "dbt/**"
+      - "docker-compose.yml"
+      - "pyproject.toml"
+      - "sql/**"
+      - ".github/workflows/data-pipeline.yml"
+  pull_request:
+    paths:
+      - "airflow/**"
+      - "backend/**"
+      - "dbt/**"
+      - "docker-compose.yml"
+      - "pyproject.toml"
+      - "sql/**"
+      - ".github/workflows/data-pipeline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-pipeline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      POSTGRES_DB: opspulse
+      POSTGRES_USER: opspulse
+      POSTGRES_PASSWORD: ci-only-password
+      DATABASE_URL: postgresql://opspulse:ci-only-password@localhost:5432/opspulse
+      DBT_HOST: localhost
+      DBT_PORT: "5432"
+      DBT_USER: opspulse
+      DBT_PASSWORD: ci-only-password
+      DBT_DBNAME: opspulse
+      REDPANDA_BROKERS: localhost:19092
+      S3_BRONZE_BUCKET: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pipeline dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m pip install -r dbt/requirements.txt
+
+      - name: Start disposable PostgreSQL and Redpanda services
+        run: docker compose --env-file .env.example up --build -d postgres redpanda stream-processor
+
+      - name: Generate and load Bronze source records
+        run: |
+          python -m opspulse.generator --out-dir data/generated
+          python -m opspulse.loader --input-dir data/generated
+
+      - name: Build and test the warehouse
+        run: |
+          dbt build --project-dir dbt --profiles-dir dbt
+          python -m opspulse.jobs forecast
+          python -m opspulse.jobs anomalies
+          python -m opspulse.jobs alerts
+          orders=$(docker compose --env-file .env.example exec -T postgres \
+            psql -U opspulse -d opspulse -Atc "SELECT count(*) FROM gold.fact_orders")
+          test "$orders" -gt 0
+
+      - name: Archive source records to the temporary Bronze lake
+        run: |
+          python -m opspulse.archive --output-dir data/bronze
+          test -n "$(find data/bronze/source_records -name '*.jsonl' -print -quit)"
+
+      - name: Verify streaming ingestion and event deduplication
+        run: |
+          python -m opspulse.streaming publish-file \
+            --events data/generated/events.jsonl \
+            --replay-as-live
+
+          expected=$(python -c 'import json; from pathlib import Path; print(len({json.loads(line)["event_id"] for line in Path("data/generated/events.jsonl").read_text(encoding="utf-8").splitlines()}))')
+          actual=0
+          for attempt in $(seq 1 30); do
+            actual=$(docker compose --env-file .env.example exec -T postgres \
+              psql -U opspulse -d opspulse -Atc "SELECT count(*) FROM bronze.events")
+            if [ "$actual" -ge "$expected" ]; then
+              break
+            fi
+            sleep 2
+          done
+          test "$actual" -eq "$expected"
+
+          metrics=$(docker compose --env-file .env.example exec -T postgres \
+            psql -U opspulse -d opspulse -Atc "SELECT count(*) FROM bronze.live_metrics")
+          test "$metrics" -gt 0
+
+          python -m opspulse.archive --output-dir data/bronze
+          test -n "$(find data/bronze/events -name '*.jsonl' -print -quit)"
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose --env-file .env.example logs --no-color --tail=200 postgres redpanda stream-processor
+
+      - name: Stop disposable services and remove their volumes
+        if: always()
+        run: docker compose --env-file .env.example down --volumes --remove-orphans

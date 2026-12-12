@@ -37,6 +37,12 @@ Prerequisites: Docker Desktop with Compose, Python 3.11+, and Node.js 20+ for lo
 
 The generator defaults to a fixed as-of date and seed so output is reproducible. Pass `--seed` or `--as-of YYYY-MM-DD` to vary it. Generated source files and local Bronze archives are excluded from version control. The batch archiver writes to `data/bronze`; set `S3_BRONZE_BUCKET` in the Airflow environment to additionally write to S3 using the task's AWS credentials/role.
 
+## GitHub Actions automation
+
+The CI workflow runs backend checks and the frontend build on pushes and pull requests. The Data pipeline integration workflow runs on relevant changes to the pipeline, and can also be started manually from the Actions tab. It starts disposable PostgreSQL and Redpanda services, exercises Bronze loading/archiving, dbt warehouse builds/tests, intelligence jobs, and event streaming/deduplication, then removes its containers and volumes. It uses no AWS resources and does not persist data between runs.
+
+The integration workflow validates the pipeline; it is not the always-on streaming runtime. For ongoing hourly batch orchestration and continuous event processing, run the Airflow scheduler and stream processor in the local Docker Compose stack or another persistent environment. AWS deployment remains a separate, manually triggered workflow.
+
 To reset the local database and Redpanda broker and start over, run `docker compose down -v` and then repeat setup. **This deletes the local PostgreSQL and Redpanda volumes and all loaded data/events.**
 
 ## Data contracts
