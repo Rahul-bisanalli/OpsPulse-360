@@ -217,7 +217,7 @@ def detect_revenue_anomaly(connection: psycopg.Connection[Any]) -> bool:
     drivers = connection.execute(
         """
         SELECT orders.warehouse_id, products.category,
-               sum(orders.amount)::float AS revenue
+               sum(orders.revenue)::float AS revenue
         FROM gold.fact_orders AS orders
         LEFT JOIN gold.dim_product AS products USING (product_id)
         WHERE orders.date_day = %s
